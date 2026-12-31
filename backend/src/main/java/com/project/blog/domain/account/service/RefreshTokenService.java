@@ -24,13 +24,8 @@ public class RefreshTokenService {
         refreshTokenRedisRepository.save(accountId, tokenHash, expirationSeconds);
     }
 
-    public void validateRefreshToken(Long accountId, String token) {
-        String tokenHash = hashToken(token);
-
-        String storedHash = refreshTokenRedisRepository.findByAccountId(accountId)
-                .orElseThrow(() -> new AuthenticationException(ErrorCode.INVALID_REFRESH_TOKEN));
-
-        if (!storedHash.equals(tokenHash)) {
+    public void rotate(Long accountId, String current, String next, long ttlSeconds) {
+        if (!refreshTokenRedisRepository.replaceIfCurrent(accountId, hashToken(current), hashToken(next), ttlSeconds)) {
             throw new AuthenticationException(ErrorCode.INVALID_REFRESH_TOKEN);
         }
     }

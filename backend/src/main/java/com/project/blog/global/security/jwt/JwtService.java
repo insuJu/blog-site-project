@@ -6,7 +6,6 @@ import org.springframework.stereotype.Component;
 
 import com.project.blog.domain.account.service.RefreshTokenService;
 
-import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
 
 @Component
@@ -28,16 +27,10 @@ public class JwtService {
                 "refreshToken", refreshToken);
     }
 
-    public Map<String, String> reissueAccessToken(String refreshToken) {
-        jwtProvider.validateToken(refreshToken);
-        Claims claims = jwtProvider.extractClaims(refreshToken);
-        String username = claims.getSubject();
-        String loginMethod = claims.get("loginMethod", String.class);
-
-        String newAccessToken = jwtProvider.createAccessToken(username, loginMethod);
-
-        return Map.of(
-                "accessToken", newAccessToken,
-                "refreshToken", refreshToken);
+    public Map<String, String> rotateTokens(String username, Long accountId, String loginMethod, String current) {
+        String access = jwtProvider.createAccessToken(username, loginMethod);
+        String next = jwtProvider.createRefreshToken(username, loginMethod);
+        refreshTokenService.rotate(accountId, current, next, jwtProvider.getRefreshTokenExpirationSeconds());
+        return Map.of("accessToken", access, "refreshToken", next);
     }
 }

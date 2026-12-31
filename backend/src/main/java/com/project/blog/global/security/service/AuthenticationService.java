@@ -34,7 +34,7 @@ public class AuthenticationService {
     }
 
     public void authenticateWithJwt(String token) {
-        Claims claims = jwtProvider.extractClaims(token);
+        Claims claims = jwtProvider.readAccessToken(token);
         String username = claims.getSubject();
         if (StringUtils.isBlank(username)) {
             throw new AuthenticationException(ErrorCode.INVALID_TOKEN);

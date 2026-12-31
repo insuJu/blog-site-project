@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -80,46 +79,22 @@ class RefreshTokenServiceTest {
     }
 
     @Nested
-    @DisplayName("validateRefreshToken 메서드")
-    class ValidateRefreshTokenTest {
-
+    class RotateTest {
         @Test
-        @DisplayName("유효한 RefreshToken 검증 성공")
-        void validateValidToken() {
-            // given
-            String tokenHash = hashToken(testToken);
-            when(refreshTokenRedisRepository.findByAccountId(1L))
-                    .thenReturn(Optional.of(tokenHash));
-
-            // when & then
-            refreshTokenService.validateRefreshToken(1L, testToken);
-            verify(refreshTokenRedisRepository).findByAccountId(1L);
+        void replacesOnlyThePresentedHashAndResetsTtl() {
+            when(refreshTokenRedisRepository.replaceIfCurrent(1L, hashToken(testToken), hashToken("next"), 3600L))
+                    .thenReturn(true);
+            refreshTokenService.rotate(1L, testToken, "next", 3600L);
+            verify(refreshTokenRedisRepository).replaceIfCurrent(1L, hashToken(testToken), hashToken("next"), 3600L);
         }
 
         @Test
-        @DisplayName("존재하지 않는 RefreshToken 검증 시 예외 발생")
-        void validateNonExistentToken() {
-            // given
-            when(refreshTokenRedisRepository.findByAccountId(1L))
-                    .thenReturn(Optional.empty());
-
-            // when & then
-            assertThatThrownBy(() -> refreshTokenService.validateRefreshToken(1L, testToken))
+        void rejectsMissingOrSupersededHashWithoutSaving() {
+            assertThatThrownBy(() -> refreshTokenService.rotate(1L, testToken, "next", 3600L))
                     .isInstanceOf(AuthenticationException.class)
                     .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_REFRESH_TOKEN);
-        }
-
-        @Test
-        @DisplayName("잘못된 토큰 해시로 검증 시 예외 발생")
-        void validateInvalidTokenHash() {
-            // given
-            when(refreshTokenRedisRepository.findByAccountId(1L))
-                    .thenReturn(Optional.of("wrongHash"));
-
-            // when & then
-            assertThatThrownBy(() -> refreshTokenService.validateRefreshToken(1L, testToken))
-                    .isInstanceOf(AuthenticationException.class)
-                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_REFRESH_TOKEN);
+            verify(refreshTokenRedisRepository, org.mockito.Mockito.never())
+                    .save(eq(1L), anyString(), org.mockito.ArgumentMatchers.anyLong());
         }
     }
 

@@ -22,7 +22,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.project.blog.domain.account.dto.req.LoginReqDto;
 import com.project.blog.domain.account.entity.Account;
-import com.project.blog.domain.account.enums.LoginType;
 import com.project.blog.domain.account.enums.RoleType;
 import com.project.blog.domain.account.repository.AccountRepository;
 import com.project.blog.global.error.code.ErrorCode;
@@ -80,7 +79,6 @@ class AuthServiceTest {
                 .password("encodedPassword")
                 .email("test@example.com")
                 .roleType(RoleType.USER)
-                .loginType(LoginType.LOCAL)
                 .build();
 
         loginReqDto = new LoginReqDto("testuser", "password123");
@@ -100,7 +98,7 @@ class AuthServiceTest {
             );
 
             when(accountRepository.findByUsername("testuser")).thenReturn(Optional.of(testAccount));
-            when(jwtService.generateTokens("testuser", 1L)).thenReturn(tokens);
+            when(jwtService.generateTokens("testuser", 1L, "LOCAL")).thenReturn(tokens);
 
             // when
             authService.login(loginReqDto, response);
@@ -108,7 +106,7 @@ class AuthServiceTest {
             // then
             verify(accountRepository).findByUsername("testuser");
             verify(authenticationService).authenticateWithPassword(loginReqDto);
-            verify(jwtService).generateTokens("testuser", 1L);
+            verify(jwtService).generateTokens("testuser", 1L, "LOCAL");
             verify(jwtCookieUtil).addTokenToCookie(response, tokens);
         }
 
@@ -124,7 +122,7 @@ class AuthServiceTest {
                     .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ACCOUNT_NOT_FOUND);
 
             verify(authenticationService, times(0)).authenticateWithPassword(any());
-            verify(jwtService, times(0)).generateTokens(anyString(), anyLong());
+            verify(jwtService, times(0)).generateTokens(anyString(), anyLong(), anyString());
         }
     }
 
@@ -133,7 +131,7 @@ class AuthServiceTest {
     class RefreshTest {
 
         @Test
-        @DisplayName("RefreshToken으로 토큰 갱신 성공")
+        @DisplayName("교체된 토큰 쌍을 쿠키로 전달")
         void refreshTokenSuccess() {
             // given
             String refreshToken = "refresh.jwt.token";
@@ -146,20 +144,18 @@ class AuthServiceTest {
             );
 
             when(jwtCookieUtil.getRefreshToken(request)).thenReturn(Optional.of(refreshToken));
-            when(jwtProvider.extractClaims(refreshToken)).thenReturn(claims);
+            when(jwtProvider.readRefreshToken(refreshToken)).thenReturn(claims);
             when(accountRepository.findByUsername("testuser")).thenReturn(Optional.of(testAccount));
-            when(jwtService.reissueAccessToken(refreshToken)).thenReturn(newTokens);
+            when(jwtService.rotateTokens("testuser", 1L, "LOCAL", refreshToken)).thenReturn(newTokens);
 
             // when
             authService.refresh(request, response);
 
             // then
             verify(jwtCookieUtil).getRefreshToken(request);
-            verify(jwtProvider).validateToken(refreshToken);
-            verify(jwtProvider).extractClaims(refreshToken);
+            verify(jwtProvider).readRefreshToken(refreshToken);
             verify(accountRepository).findByUsername("testuser");
-            verify(refreshTokenService).validateRefreshToken(1L, refreshToken);
-            verify(jwtService).reissueAccessToken(refreshToken);
+            verify(jwtService).rotateTokens("testuser", 1L, "LOCAL", refreshToken);
             verify(jwtCookieUtil).addTokenToCookie(response, newTokens);
         }
 
@@ -174,8 +170,8 @@ class AuthServiceTest {
                     .isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_TOKEN);
 
-            verify(jwtProvider, times(0)).validateToken(anyString());
-            verify(refreshTokenService, times(0)).validateRefreshToken(anyLong(), anyString());
+            verify(jwtProvider, times(0)).readRefreshToken(anyString());
+            verify(jwtService, times(0)).rotateTokens(anyString(), anyLong(), anyString(), anyString());
         }
 
         @Test
@@ -187,7 +183,7 @@ class AuthServiceTest {
             when(claims.getSubject()).thenReturn("nonexistent");
 
             when(jwtCookieUtil.getRefreshToken(request)).thenReturn(Optional.of(refreshToken));
-            when(jwtProvider.extractClaims(refreshToken)).thenReturn(claims);
+            when(jwtProvider.readRefreshToken(refreshToken)).thenReturn(claims);
             when(accountRepository.findByUsername("nonexistent")).thenReturn(Optional.empty());
 
             // when & then
@@ -195,8 +191,7 @@ class AuthServiceTest {
                     .isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", ErrorCode.ACCOUNT_NOT_FOUND);
 
-            verify(jwtProvider).validateToken(refreshToken);
-            verify(refreshTokenService, times(0)).validateRefreshToken(anyLong(), anyString());
+            verify(jwtService, times(0)).rotateTokens(anyString(), anyLong(), anyString(), anyString());
         }
     }
 

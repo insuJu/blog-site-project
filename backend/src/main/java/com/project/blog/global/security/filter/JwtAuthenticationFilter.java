@@ -13,7 +13,6 @@ import com.project.blog.global.error.code.ErrorCode;
 import com.project.blog.global.error.dto.ErrorResDto;
 import com.project.blog.global.error.exception.AuthenticationException;
 import com.project.blog.global.security.jwt.JwtCookieUtil;
-import com.project.blog.global.security.jwt.JwtProvider;
 import com.project.blog.global.security.service.AuthenticationService;
 
 import jakarta.servlet.FilterChain;
@@ -29,10 +28,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final AuthenticationService authenticationService;
     private final JwtCookieUtil jwtCookieUtil;
-    private final JwtProvider jwtProvider;
     private final ObjectMapper objectMapper;
 
     private static final List<String> EXCLUDED_PATHS = List.of(
+            "/api/auth/login",
             "/api/auth/refresh");
 
     @Override
@@ -64,7 +63,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         if (accessToken.isPresent()) {
             String token = accessToken.get();
-            jwtProvider.validateToken(token);
             authenticationService.authenticateWithJwt(token);
             return;
         }

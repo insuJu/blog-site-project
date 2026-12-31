@@ -18,7 +18,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.project.blog.domain.account.entity.Account;
-import com.project.blog.domain.account.enums.LoginType;
 import com.project.blog.domain.account.enums.RoleType;
 import com.project.blog.domain.account.repository.AccountRepository;
 import com.project.blog.domain.profile.dto.req.BlogNameUpdateReqDto;
@@ -67,7 +66,6 @@ class ProfileServiceTest {
                 .password(ENCODED_PASSWORD)
                 .email(TEST_EMAIL)
                 .roleType(RoleType.USER)
-                .loginType(LoginType.LOCAL)
                 .profile(testProfile)
                 .build();
 
@@ -170,7 +168,6 @@ class ProfileServiceTest {
                     .password("encodedPassword")
                     .email("user2@example.com")
                     .roleType(RoleType.USER)
-                    .loginType(LoginType.LOCAL)
                     .profile(null)
                     .build();
             AuthenticatedUser userWithoutProfile = new AuthenticatedUser(accountWithoutProfile);
@@ -274,7 +271,6 @@ class ProfileServiceTest {
                     .password("encodedPassword")
                     .email("user2@example.com")
                     .roleType(RoleType.USER)
-                    .loginType(LoginType.LOCAL)
                     .profile(null)
                     .build();
             AuthenticatedUser userWithoutProfile = new AuthenticatedUser(accountWithoutProfile);

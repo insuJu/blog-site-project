@@ -7,6 +7,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.Optional;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -22,7 +24,6 @@ import com.project.blog.domain.account.dto.req.PasswordUpdateReqDto;
 import com.project.blog.domain.account.dto.req.SignupReqDto;
 import com.project.blog.domain.account.dto.res.UserInfoResDto;
 import com.project.blog.domain.account.entity.Account;
-import com.project.blog.domain.account.enums.LoginType;
 import com.project.blog.domain.account.enums.RoleType;
 import com.project.blog.domain.account.repository.AccountRepository;
 import com.project.blog.domain.profile.entity.Profile;
@@ -30,6 +31,8 @@ import com.project.blog.domain.profile.service.ProfileService;
 import com.project.blog.global.error.code.ErrorCode;
 import com.project.blog.global.error.exception.InputBusinessException;
 import com.project.blog.global.security.service.AuthenticatedUser;
+import com.project.blog.global.verification.service.VerificationCodeService;
+import com.project.blog.global.verification.enums.VerificationType;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("AccountService 단위 테스트")
@@ -43,6 +46,9 @@ class AccountServiceTest {
 
     @Mock
     private ProfileService profileService;
+
+    @Mock
+    private VerificationCodeService verificationCodeService;
 
     @InjectMocks
     private AccountService accountService;
@@ -73,7 +79,6 @@ class AccountServiceTest {
                 .password(ENCODED_PASSWORD)
                 .email(TEST_EMAIL)
                 .roleType(RoleType.USER)
-                .loginType(LoginType.LOCAL)
                 .profile(testProfile)
                 .build();
 
@@ -95,7 +100,7 @@ class AccountServiceTest {
             assertThat(result.getUsername()).isEqualTo(TEST_USERNAME);
             assertThat(result.getEmail()).isEqualTo(TEST_EMAIL);
             assertThat(result.getRoleType()).isEqualTo(RoleType.USER);
-            assertThat(result.getLoginType()).isEqualTo(LoginType.LOCAL);
+            assertThat(result.getCurrentLoginMethod()).isEqualTo("LOCAL");
             assertThat(result.getProfile()).isNotNull();
             assertThat(result.getProfile().getNickname()).isEqualTo(TEST_NICKNAME);
             assertThat(result.getProfile().getBlogName()).isEqualTo(TEST_NICKNAME + "의 블로그");
@@ -110,7 +115,7 @@ class AccountServiceTest {
         @DisplayName("회원가입 성공")
         void signupSuccess() {
             // given
-            SignupReqDto reqDto = new SignupReqDto("newuser", "newpassword123!", "new@example.com", "newnick");
+            SignupReqDto reqDto = new SignupReqDto("newuser", "newpassword123!", "new@example.com", "newnick", "123456");
             Profile newProfile = Profile.builder()
                     .id(2L)
                     .nickname("newnick")
@@ -128,6 +133,7 @@ class AccountServiceTest {
             // then
             verify(accountRepository).existsByUsername("newuser");
             verify(accountRepository).existsByEmail("new@example.com");
+            verify(verificationCodeService).validateCode("new@example.com", VerificationType.EMAIL_SIGNUP, "123456");
             verify(profileService).createProfile("newnick");
             verify(passwordEncoder).encode("newpassword123!");
             verify(accountRepository).save(any(Account.class));
@@ -137,7 +143,7 @@ class AccountServiceTest {
         @DisplayName("중복된 사용자명으로 회원가입 시 예외 발생")
         void signupWithDuplicateUsername() {
             // given
-            SignupReqDto reqDto = new SignupReqDto(TEST_USERNAME, "password123!", "new@example.com", "newnick");
+            SignupReqDto reqDto = new SignupReqDto(TEST_USERNAME, "password123!", "new@example.com", "newnick", "123456");
 
             when(accountRepository.existsByUsername(TEST_USERNAME)).thenReturn(true);
 
@@ -157,7 +163,7 @@ class AccountServiceTest {
         @DisplayName("중복된 이메일로 회원가입 시 예외 발생")
         void signupWithDuplicateEmail() {
             // given
-            SignupReqDto reqDto = new SignupReqDto("newuser", "password123!", TEST_EMAIL, "newnick");
+            SignupReqDto reqDto = new SignupReqDto("newuser", "password123!", TEST_EMAIL, "newnick", "123456");
 
             when(accountRepository.existsByUsername("newuser")).thenReturn(false);
             when(accountRepository.existsByEmail(TEST_EMAIL)).thenReturn(true);
@@ -179,6 +185,10 @@ class AccountServiceTest {
     @Nested
     @DisplayName("updateEmail 메서드")
     class UpdateEmailTest {
+        @BeforeEach
+        void loadCurrentAccount() {
+            when(accountRepository.findById(1L)).thenReturn(Optional.of(testAccount));
+        }
 
         @Test
         @DisplayName("새로운 이메일로 업데이트 성공")
@@ -267,6 +277,10 @@ class AccountServiceTest {
     @Nested
     @DisplayName("updatePassword 메서드")
     class UpdatePasswordTest {
+        @BeforeEach
+        void loadCurrentAccount() {
+            when(accountRepository.findById(1L)).thenReturn(Optional.of(testAccount));
+        }
 
         @Test
         @DisplayName("새로운 비밀번호로 업데이트 성공")

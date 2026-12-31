@@ -15,6 +15,7 @@ import com.project.blog.global.security.jwt.JwtService;
 import com.project.blog.global.security.service.AuthenticatedUser;
 import com.project.blog.global.security.service.AuthenticationService;
 
+import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -49,15 +50,15 @@ public class AuthService {
         String refreshToken = jwtCookieUtil.getRefreshToken(req)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN));
 
-        jwtProvider.validateToken(refreshToken);
-        String username = jwtProvider.extractClaims(refreshToken).getSubject();
+        Claims claims = jwtProvider.readRefreshToken(refreshToken);
+        String username = claims.getSubject();
 
         Account account = accountRepository.findByUsername(username)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ACCOUNT_NOT_FOUND));
 
-        refreshTokenService.validateRefreshToken(account.getId(), refreshToken);
-
-        Map<String, String> tokens = jwtService.reissueAccessToken(refreshToken);
+        String loginMethod = claims.get("loginMethod", String.class);
+        Map<String, String> tokens = jwtService.rotateTokens(username, account.getId(),
+                loginMethod == null ? "LOCAL" : loginMethod, refreshToken);
 
         jwtCookieUtil.addTokenToCookie(res, tokens);
     }

@@ -17,7 +17,6 @@ import org.springframework.web.filter.CorsFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.project.blog.global.security.filter.JwtAuthenticationFilter;
 import com.project.blog.global.security.jwt.JwtCookieUtil;
-import com.project.blog.global.security.jwt.JwtProvider;
 import com.project.blog.global.security.oauth2.handler.OAuth2AuthenticationFailureHandler;
 import com.project.blog.global.security.oauth2.handler.OAuth2AuthenticationSuccessHandler;
 import com.project.blog.global.security.oauth2.service.CustomOAuth2UserService;
@@ -34,7 +33,6 @@ public class SecurityConfig {
         private final ObjectMapper objectMapper;
         private final AuthenticationService authenticationService;
         private final JwtCookieUtil jwtCookieUtil;
-        private final JwtProvider jwtProvider;
         private final CorsFilter corsFilter;
         private final CustomOAuth2UserService customOAuth2UserService;
         private final OAuth2AuthenticationSuccessHandler oAuth2AuthenticationSuccessHandler;
@@ -84,7 +82,6 @@ public class SecurityConfig {
                                 .authenticationService(authenticationService)
                                 .jwtCookieUtil(jwtCookieUtil)
                                 .objectMapper(objectMapper)
-                                .jwtProvider(jwtProvider)
                                 .build();
         }
 
