@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { login as apiLogin, logout as apiLogout, getCurrentUser } from '../features/auth/api/authApi';
+import { onSignedOut } from '../api/session';
 
 const AuthContext = createContext(null);
 
@@ -8,22 +9,34 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
+    const unsubscribe = onSignedOut(() => {
+      active = false;
+      setUser(null);
+      setLoading(false);
+    });
+
     const loadUser = async () => {
       try {
         const response = await getCurrentUser();
+        if (!active) return;
         if (response.data?.data) {
           setUser(response.data.data);
         } else {
           setUser(null);
         }
-      } catch (error) {
-        setUser(null);
+      } catch {
+        if (active) setUser(null);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     loadUser();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   const login = async (credentials) => {

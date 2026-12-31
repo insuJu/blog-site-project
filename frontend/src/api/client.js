@@ -1,61 +1,36 @@
 import axios from "axios";
+import { currentRevision, publishSession, refreshSession } from "./session";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
-
-const client = axios.create({
-  baseURL: `${API_BASE_URL}/api`,
+const options = {
+  baseURL: `${import.meta.env.VITE_API_BASE_URL}/api`,
   withCredentials: true,
+};
+const client = axios.create(options);
+// 갱신 API에는 재시도 인터셉터를 적용하지 않는다.
+const auth = axios.create({ ...options, timeout: 10000 });
+
+client.interceptors.request.use((config) => {
+  config.sessionRevision = currentRevision();
+  return config;
 });
 
-let isRefreshing = false;
-let refreshSubscribers = [];
-
-const onRefreshed = () => {
-  refreshSubscribers.forEach((callback) => callback());
-  refreshSubscribers = [];
-};
-
-const addRefreshSubscriber = (callback) => {
-  refreshSubscribers.push(callback);
-};
-
 client.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (response.config.url === "/auth/logout") publishSession("logout");
+    if (response.config.url === "/auth/login") publishSession("login");
+    return response;
+  },
   async (error) => {
-    const originalRequest = error.config;
-
-    if (
-      error.response?.status === 401 &&
-      error.response?.data?.code === "AUTH003" &&
-      !originalRequest._retry
-    ) {
-      if (isRefreshing) {
-        return new Promise((resolve) => {
-          addRefreshSubscriber(() => {
-            resolve(client(originalRequest));
-          });
-        });
-      }
-
-      originalRequest._retry = true;
-      isRefreshing = true;
-
-      try {
-        await client.post("/auth/refresh");
-
-        isRefreshing = false;
-        onRefreshed();
-
-        return client(originalRequest);
-      } catch (refreshError) {
-        isRefreshing = false;
-        refreshSubscribers = [];
-        
-        return Promise.reject(refreshError);
-      }
+    const { config, response } = error;
+    if (!config || config._retry || response?.status !== 401 ||
+        response.data?.code !== "AUTH003" || config.url === "/auth/login" ||
+        config.url === "/auth/refresh") {
+      throw error;
     }
 
-    return Promise.reject(error);
+    config._retry = true;
+    await refreshSession(auth, config.sessionRevision);
+    return client(config);
   }
 );
 
