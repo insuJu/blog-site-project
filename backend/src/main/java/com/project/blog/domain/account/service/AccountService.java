@@ -29,6 +29,7 @@ import com.project.blog.domain.account.repository.AccountRepository;
 import com.project.blog.domain.profile.entity.Profile;
 import com.project.blog.domain.profile.service.ProfileService;
 import com.project.blog.global.error.code.ErrorCode;
+import com.project.blog.global.error.exception.AuthenticationException;
 import com.project.blog.global.error.exception.BusinessException;
 import com.project.blog.global.error.util.ErrorUtil;
 import com.project.blog.global.mail.enums.EmailType;
@@ -52,18 +53,22 @@ public class AccountService {
         private final SecureRandom random = new SecureRandom();
 
         public UserInfoResDto getUserInfo() {
-                Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
-                boolean isOAuth2Login = principal instanceof CustomOAuth2User;
+                var authentication = SecurityContextHolder.getContext().getAuthentication();
+                if (authentication == null || !authentication.isAuthenticated()) {
+                        throw new AuthenticationException(ErrorCode.TOKEN_NOT_FOUND);
+                }
 
-                if (isOAuth2Login) {
-                        CustomOAuth2User oauth2User = (CustomOAuth2User) principal;
+                Object principal = authentication.getPrincipal();
+                if (principal instanceof CustomOAuth2User oauth2User) {
                         Account account = accountRepository.findById(oauth2User.getId())
                                         .orElseThrow(() -> new BusinessException(ErrorCode.ACCOUNT_NOT_FOUND));
                         return UserInfoResDto.fromOAuth2(account);
-                } else {
-                        AuthenticatedUser authenticatedUser = (AuthenticatedUser) principal;
+                }
+                if (principal instanceof AuthenticatedUser authenticatedUser) {
                         return UserInfoResDto.from(authenticatedUser);
                 }
+                // Spring Security의 익명 사용자도 인증 객체를 가질 수 있다.
+                throw new AuthenticationException(ErrorCode.TOKEN_NOT_FOUND);
         }
 
         public UserInfoResDto getUserInfo(AuthenticatedUser authenticatedUser) {
